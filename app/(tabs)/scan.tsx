@@ -52,6 +52,7 @@ export default function App() {
         }
 
         const response = await axios.post(`${process.env.EXPO_PUBLIC_BACKEND_URL}/api/analyse-ingredients`, { text });
+        console.log('API response:', JSON.stringify(response.data));
         setProduct(response.data);
     } catch (error) {
         setProduct({ error: String(error) });
@@ -85,13 +86,18 @@ export default function App() {
               <Text style={styles.resultText}>Error: {product.error}</Text>
             ) : (
               <>
-                <Text style={styles.resultText}>Ingredients: {product.ingredients_text}</Text>
-                {product.allergens?.length > 0 && (
-                  <Text style={styles.resultText}>⚠️ Allergens: {product.allergens.join(', ')}</Text>
-                )}
+                <Text style={styles.resultText}>Ingredients: {product.ingredients}</Text>
                 {product.warnings?.length > 0 && (
-                  <Text style={styles.resultText}>Warnings: {product.warnings.join(', ')}</Text>
+                  <Text style={styles.resultText}>⚠️ Warnings: {product.warnings.join(', ')}</Text>
                 )}
+                {product.analysis && (
+                  <Text style={styles.resultText}>{product.analysis}</Text>
+                )}
+                {product.ingredient_notes?.map((item: { ingredient: string; note: string }) => (
+                  <Text key={item.ingredient} style={styles.resultText}>
+                    {item.ingredient}: {item.note}
+                  </Text>
+                ))}
               </>
             )}
             <TouchableOpacity onPress={scanAgain}>
