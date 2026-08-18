@@ -23,6 +23,7 @@
       "package": "com.tanyenshin2006.ingredientscan"
     },
     "web": {
+      "bundler": "metro",
       "output": "static",
       "favicon": "./assets/images/favicon.png"
     },
