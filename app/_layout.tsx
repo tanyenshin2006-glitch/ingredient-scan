@@ -1,6 +1,8 @@
 import { DarkTheme, DefaultTheme, ThemeProvider } from '@react-navigation/native';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { PortalHost } from '@rn-primitives/portal';
+import { Toaster } from 'sonner-native';
 import 'react-native-reanimated';
 import '../global.css';
 
@@ -20,6 +22,8 @@ export default function RootLayout() {
         <Stack.Screen name="modal" options={{ presentation: 'modal', title: 'Modal' }} />
       </Stack>
       <StatusBar style="auto" />
+      <PortalHost />
+      <Toaster />
     </ThemeProvider>
   );
 }

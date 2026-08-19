@@ -5,7 +5,6 @@ import axios from 'axios';
 import { recognizeText } from "@infinitered/react-native-mlkit-text-recognition";
 
 export default function App() {
-  const [facing, setFacing] = useState<CameraType>('back');
   const [permission, requestPermission] = useCameraPermissions();
   const [scanned, setScanned] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -25,10 +24,6 @@ export default function App() {
         <Button onPress={requestPermission} title="grant permission" />
       </View>
     );
-  }
-
-  function toggleCameraFacing() {
-    setFacing(current => (current === 'back' ? 'front' : 'back'));
   }
 
   function scanAgain() {
@@ -66,13 +61,9 @@ export default function App() {
     <CameraView
       ref={cameraRef}
       style={styles.camera}
-      facing={facing}
     />
 
       <View style={styles.buttonContainer}>
-        <TouchableOpacity style={styles.button} onPress={toggleCameraFacing}>
-          <Text style={styles.text}>Flip Camera</Text>
-        </TouchableOpacity>
         <TouchableOpacity style={styles.button} onPress={takePicture}>
           <Text style={styles.text}>Capture</Text>
         </TouchableOpacity>
