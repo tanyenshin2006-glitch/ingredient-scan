@@ -1,15 +1,23 @@
-import { CameraView, CameraType, useCameraPermissions } from 'expo-camera'; 
+import { CameraView, CameraType, useCameraPermissions } from 'expo-camera';
 import { useRef, useState } from 'react';
-import { ActivityIndicator, Button, StyleSheet, Text, TouchableOpacity, View, ScrollView } from 'react-native';
+import { Button, Image, StyleSheet, Text, TouchableOpacity, View, ScrollView } from 'react-native';
 import axios from 'axios';
 import { recognizeText } from "@infinitered/react-native-mlkit-text-recognition";
+import { toast } from 'sonner-native';
+import { CameraShutterButton } from '@/components/camera-shutter-button';
+import { FlipCameraButton } from '@/components/flip-camera-button';
+import { ImportPhotoButton } from '@/components/import-photo-button';
+import { ScanFrame } from '@/components/scanning-overlay';
 
 export default function App() {
+  const [facing, setFacing] = useState<CameraType>('back');
   const [permission, requestPermission] = useCameraPermissions();
   const [scanned, setScanned] = useState(false);
   const [loading, setLoading] = useState(false);
   const [product, setProduct] = useState<any>(null);
   const cameraRef = useRef<CameraView>(null);
+  const [capturedUri, setCapturedUri] = useState<string | null>(null);
+
 
   if (!permission) {
     // Camera permissions are still loading.
@@ -26,50 +34,80 @@ export default function App() {
     );
   }
 
+  function toggleCameraFacing() {
+    setFacing(current => (current === 'back' ? 'front' : 'back'));
+  }
+
   function scanAgain() {
     setScanned(false);
     setProduct(null);
+    setCapturedUri(null);
   }
 
-    async function takePicture() {
-    if (!cameraRef.current) return;
+  async function analyzeImage(uri: string) {
+    setCapturedUri(uri);
     setLoading(true);
+    const toastId = toast.loading('Extracting text...');
 
     try {
-        const photo = await cameraRef.current.takePictureAsync({ quality: 0.5 });
-        const { text } = await recognizeText(photo.uri);
-        console.log('OCR extracted text:', text);
+      const { text } = await recognizeText(uri);
+      console.log('OCR extracted text:', text);
 
-        if (!text || text.trim().length < 20) {
+      if (!text || text.trim().length < 20) {
+        toast.error('Could not read the label clearly. Try again with better lighting and focus.', { id: toastId });
         setProduct({ error: 'Could not read the label clearly. Please try again with better lighting and focus.' });
-        setLoading(false);
         return;
-        }
+      }
 
-        const response = await axios.post(`${process.env.EXPO_PUBLIC_BACKEND_URL}/api/analyse-ingredients`, { text });
-        console.log('API response:', JSON.stringify(response.data));
-        setProduct(response.data);
+      toast.loading('Analysing ingredients...', { id: toastId, duration: Infinity });
+      const response = await axios.post(`${process.env.EXPO_PUBLIC_BACKEND_URL}/api/analyse-ingredients`, { text });
+      console.log('API response:', JSON.stringify(response.data));
+
+      toast.loading('Finalising...', { id: toastId });
+      await new Promise(resolve => setTimeout(resolve, 700));
+
+      setProduct(response.data);
+      toast.success('Done!', { id: toastId });
     } catch (error) {
-        setProduct({ error: String(error) });
+      toast.error('Something went wrong. Please try again.', { id: toastId });
+      setProduct({ error: String(error) });
     } finally {
-        setLoading(false);
+      setLoading(false);
     }
-    }
+  }
+
+  async function takePicture() {
+    if (!cameraRef.current) return;
+    const photo = await cameraRef.current.takePictureAsync({ quality: 0.5 });
+    await analyzeImage(photo.uri);
+  }
 
   return (
     <View style={styles.container}>
-    <CameraView
-      ref={cameraRef}
-      style={styles.camera}
-    />
+    {capturedUri ? (
+      <Image source={{ uri: capturedUri }} style={styles.camera} resizeMode="cover" />
+    ) : (
+      <CameraView
+        ref={cameraRef}
+        style={styles.camera}
+        facing={facing}
+      />
+    )}
 
-      <View style={styles.buttonContainer}>
-        <TouchableOpacity style={styles.button} onPress={takePicture}>
-          <Text style={styles.text}>Capture</Text>
-        </TouchableOpacity>
+      <View className="absolute bottom-16 w-full flex-row items-center justify-between px-10">
+        <ImportPhotoButton onImagePicked={analyzeImage} />
+        <CameraShutterButton onPress={takePicture} disabled={loading} />
+        <FlipCameraButton onPress={toggleCameraFacing} />
       </View>
 
-      {loading && <ActivityIndicator style={styles.overlay} size="large" color="#fff" />}
+      <View className="absolute inset-0 items-center justify-center pb-32 ">
+        <View className="w-80">
+          <ScanFrame scanning={loading} />
+          <Text className="absolute left-0 top-full mt-12 w-full text-center text-base font-medium text-white">
+            Take a photo of the ingredients
+          </Text>
+        </View>
+      </View>
       {product && (
         <View style={styles.resultBox}>
           <ScrollView style={{ maxHeight: 300 }}>
@@ -113,31 +151,12 @@ const styles = StyleSheet.create({
   camera: {
     flex: 1,
   },
-  buttonContainer: {
-    position: 'absolute',
-    bottom: 64,
-    flexDirection: 'row',
-    backgroundColor: 'transparent',
-    width: '100%',
-    paddingHorizontal: 64,
-  },
-  button: {
-    flex: 1,
-    alignItems: 'center',
-  },
   text: {
     fontSize: 24,
     fontWeight: 'bold',
     color: 'white',
   },
-  overlay: { 
-    position: 'absolute', 
-    top: '50%', 
-    left: '50%', 
-    marginLeft: -18, 
-    marginTop: -18 
-  },
-  resultBox: { 
+  resultBox: {
     position: 'absolute', 
     top: 40, 
     left: 16, 
