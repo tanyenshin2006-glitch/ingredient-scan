@@ -1,6 +1,6 @@
 import { CameraView, CameraType, useCameraPermissions } from 'expo-camera';
-import { useRef, useState } from 'react';
-import { Button, Image, StyleSheet, Text, TouchableOpacity, View, ScrollView } from 'react-native';
+import { useCallback, useRef, useState } from 'react';
+import { Button, Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import axios from 'axios';
 import { recognizeText } from "@infinitered/react-native-mlkit-text-recognition";
 import { toast } from 'sonner-native';
@@ -8,16 +8,25 @@ import { CameraShutterButton } from '@/components/camera-shutter-button';
 import { FlipCameraButton } from '@/components/flip-camera-button';
 import { ImportPhotoButton } from '@/components/import-photo-button';
 import { ScanFrame } from '@/components/scanning-overlay';
+import { useScanStore } from '@/lib/scan-store';
+import { router, useFocusEffect } from 'expo-router';
 
 export default function App() {
   const [facing, setFacing] = useState<CameraType>('back');
   const [permission, requestPermission] = useCameraPermissions();
   const [scanned, setScanned] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [product, setProduct] = useState<any>(null);
   const cameraRef = useRef<CameraView>(null);
   const [capturedUri, setCapturedUri] = useState<string | null>(null);
+  const setProduct = useScanStore((state) => state.setProduct);
+  const [scanError, setScanError] = useState<string | null>(null);
 
+  useFocusEffect(
+    useCallback(() => {
+      setCapturedUri(null);
+      setScanError(null);
+    }, [])
+  );
 
   if (!permission) {
     // Camera permissions are still loading.
@@ -42,10 +51,12 @@ export default function App() {
     setScanned(false);
     setProduct(null);
     setCapturedUri(null);
+    setScanError(null);
   }
 
   async function analyzeImage(uri: string) {
     setCapturedUri(uri);
+    setScanError(null);
     setLoading(true);
     const toastId = toast.loading('Extracting text...');
 
@@ -55,7 +66,7 @@ export default function App() {
 
       if (!text || text.trim().length < 20) {
         toast.error('Could not read the label clearly. Try again with better lighting and focus.', { id: toastId });
-        setProduct({ error: 'Could not read the label clearly. Please try again with better lighting and focus.' });
+        setScanError('Could not read the label clearly.');
         return;
       }
 
@@ -68,9 +79,10 @@ export default function App() {
 
       setProduct(response.data);
       toast.success('Done!', { id: toastId });
+      router.push('/results');
     } catch (error) {
       toast.error('Something went wrong. Please try again.', { id: toastId });
-      setProduct({ error: String(error) });
+      setScanError('Something went wrong.');
     } finally {
       setLoading(false);
     }
@@ -100,6 +112,14 @@ export default function App() {
         <FlipCameraButton onPress={toggleCameraFacing} />
       </View>
 
+      {scanError && (
+        <View className="absolute bottom-40 w-full items-center">
+          <TouchableOpacity onPress={scanAgain} className="rounded-full bg-white px-6 py-3">
+            <Text className="font-semibold text-black">Try Again</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
       <View className="absolute inset-0 items-center justify-center pb-32 ">
         <View className="w-80">
           <ScanFrame scanning={loading} />
@@ -108,33 +128,6 @@ export default function App() {
           </Text>
         </View>
       </View>
-      {product && (
-        <View style={styles.resultBox}>
-          <ScrollView style={{ maxHeight: 300 }}>
-            {product.error ? (
-              <Text style={styles.resultText}>Error: {product.error}</Text>
-            ) : (
-              <>
-                <Text style={styles.resultText}>Ingredients: {product.ingredients}</Text>
-                {product.warnings?.length > 0 && (
-                  <Text style={styles.resultText}>⚠️ Warnings: {product.warnings.join(', ')}</Text>
-                )}
-                {product.analysis && (
-                  <Text style={styles.resultText}>{product.analysis}</Text>
-                )}
-                {product.ingredient_notes?.map((item: { ingredient: string; note: string }) => (
-                  <Text key={item.ingredient} style={styles.resultText}>
-                    {item.ingredient}: {item.note}
-                  </Text>
-                ))}
-              </>
-            )}
-            <TouchableOpacity onPress={scanAgain}>
-              <Text style={[styles.text, { color: '#4af' }]}>Scan Again</Text>
-            </TouchableOpacity>
-          </ScrollView>
-        </View>
-      )}
     </View>
   );
 }
@@ -155,20 +148,6 @@ const styles = StyleSheet.create({
     fontSize: 24,
     fontWeight: 'bold',
     color: 'white',
-  },
-  resultBox: {
-    position: 'absolute', 
-    top: 40, 
-    left: 16, 
-    right: 16, 
-    backgroundColor: 'rgba(0,0,0,0.8)', 
-    padding: 16, 
-    borderRadius: 8 
-  },
-  resultText: { 
-    color: '#fff', 
-    fontSize: 14, 
-    marginBottom: 8 
   },
 });
 
